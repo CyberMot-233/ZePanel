@@ -4,6 +4,7 @@
 **/[Oo]bj/
 **/[Pp]ublish/
 /artifacts/
+/solo/
 TestResults/
 .vs/
 .idea/

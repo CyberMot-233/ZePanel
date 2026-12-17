@@ -64,7 +64,9 @@ static class Program
         var root = Directory.CreateTempSubdirectory("ZePanel-Checks-");
         try
         {
-            Run(root.FullName, args.FirstOrDefault());
+            var screenshotDir = args.Length == 2 && args[0] == "--screenshots" ? args[1] :
+                args.Length == 0 ? null : throw new ArgumentException("Use --screenshots <directory> to export UI previews.");
+            Run(root.FullName, screenshotDir);
             Console.WriteLine($"Passed {passed} checks.");
             return 0;
         }

@@ -9,8 +9,8 @@ internal sealed class OverviewPage : Page, IRefreshable
     readonly MainWindow host;
     readonly TextBlock state = Ui.Value(), map = Ui.Value(), players = Ui.Value(), uptime = Ui.Value(),
         version = Ui.Value(), address = Ui.Value(), resources = Ui.Value("–"), name = Ui.Value(),
-        detail = Ui.Hint(""), mode = Ui.Hint(""), usage = Ui.Hint(""), playerHint = Ui.Hint("");
-    readonly Button start, stop, restart, copy;
+        detail = Ui.Hint(""), mode = Ui.Hint(""), usage = Ui.Hint(""), playerHint = Ui.Hint(""), connectHint = Ui.Hint("");
+    readonly Button start, stop, restart, copy, launchClient;
 
     public OverviewPage(MainWindow h)
     {
@@ -47,8 +47,10 @@ internal sealed class OverviewPage : Page, IRefreshable
             }
             catch (Exception ex) { host.Toast(ex.Message, true); }
         });
-        copy.Margin = new Thickness(0, 22, 0, 2);
-        Ui.Row(body, Ui.Card(Ui.Stack(Ui.Label("本机连接地址"), address, Ui.Hint("在 CS2 客户端控制台粘贴命令"), copy)), 0, 1);
+        launchClient = Ui.Action("play", "启动测图客户端", (_, _) => StartClient(), true);
+        launchClient.Margin = new Thickness(0, 12, 0, 0);
+        copy.Margin = new Thickness(0, 10, 0, 2);
+        Ui.Row(body, Ui.Card(Ui.Stack(Ui.Label("本机连接地址"), address, connectHint, launchClient, copy)), 0, 1);
         root.Children.Add(body);
 
         var shortcuts = Ui.Stack(Ui.Title("常用操作"));
@@ -101,6 +103,24 @@ internal sealed class OverviewPage : Page, IRefreshable
         catch (Exception e) { host.Toast(prefix + "：" + e.Message, true); }
         finally { IsEnabled = true; host.RefreshState(); }
     }
+    void StartClient()
+    {
+        if (host.Server is not Profile profile || host.Current is not { Solo: true } run || !launchClient.IsEnabled) return;
+        if (MessageBox.Show(host,
+            $"通过 Steam 以 -insecure 模式启动 CS2，连接本机 {run.Host}:{run.Port} 测试未发布地图。\n\n" +
+            "本次不能进入 VAC 安全服。退出后从 Steam 正常启动即可恢复，不修改永久启动项。\n\n现在启动？",
+            "启动测图客户端", MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        try
+        {
+            SoloClient.Start(profile, run, host.Prefs.Compiled);
+            host.Toast("已请求 Steam 启动。若未自动进服，请复制连接命令。");
+        }
+        catch (Exception ex)
+        {
+            host.Toast(ex.Message, true);
+            MessageBox.Show(host, ex.Message, "测图客户端", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
     public void Refresh() => Sync();
     public void Sync()
     {
@@ -111,7 +131,17 @@ internal sealed class OverviewPage : Page, IRefreshable
         state.Foreground = (Brush)Application.Current.FindResource(live ? "Accent" : "Muted");
         map.Text = live ? (host.ActiveMap.Length > 0 ? host.ActiveMap : r!.Map) : p?.Values.Map ?? "–";
         map.ToolTip = map.Text;
-        mode.Text = r?.Solo == true ? "单人 · 本地 VPK" : (live ? "当前" : "启动") + (string.IsNullOrEmpty(r?.Workshop ?? p?.Values.Workshop) ? " · 本地地图" : " · 创意工坊");
+        bool solo = r?.Solo == true;
+        bool ready = solo && p != null && SoloClient.Ready(p, r!, host.Prefs.Compiled);
+        bool loaded = ready && string.Equals(host.ActiveMap, r!.Map, StringComparison.OrdinalIgnoreCase);
+        mode.Text = solo ? ready ? "双端 VPK 已就绪" : "请检查客户端地图" :
+            (live ? "当前" : "启动") + (string.IsNullOrEmpty(r?.Workshop ?? p?.Values.Workshop) ? " · 本地地图" : " · 创意工坊");
+        launchClient.Visibility = solo ? Visibility.Visible : Visibility.Collapsed;
+        launchClient.IsEnabled = loaded && host.Humans == 0;
+        connectHint.Text = !solo ? "在 CS2 客户端控制台粘贴命令" :
+            !ready ? "未确认双端地图，请停服后重新单人启动。" :
+            !loaded ? "正在等待专服加载选定地图…" :
+            host.Humans > 0 ? "本机玩家已连接" : "通过 Steam 单次启动 · -insecure";
         players.Text = $"{(live ? host.Humans.ToString() : "–")} / {r?.Capacity ?? p?.Values.Capacity ?? 0}";
         playerHint.Text = live ? $"另有 {host.Bots} 个机器人" : "玩家 / 人数上限";
         version.Text = p == null ? "请先在工具设置中选择服务器项目。" : $"CS2  {p.Version}    ·    Build {p.Build}";
@@ -125,6 +155,7 @@ internal sealed class OverviewPage : Page, IRefreshable
         name.ToolTip = name.Text;
         detail.Text = live ? (r!.Error.Length > 0 ? "启动异常，请查看实时日志。" : $"PID {r.Pid}  ·  {r.Connect}") : host.Busy ? "正在启动或恢复文件，请稍候。" : "启动前可在服务器设置中更改参数。";
         start.IsEnabled = !live && !host.Busy && p != null;
-        copy.IsEnabled = stop.IsEnabled = restart.IsEnabled = live;
+        copy.IsEnabled = live && (!solo || loaded);
+        stop.IsEnabled = restart.IsEnabled = live;
     }
 }

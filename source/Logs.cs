@@ -52,13 +52,15 @@ internal sealed class Tail
 internal sealed record LogEntry(string Time, string Channel, string Text, int Severity)
 {
     static readonly Regex When = new(@"^(?:(?:\d\d/\d\d|\d{4}-\d\d-\d\d)\s+)?(\d\d:\d\d:\d\d)(?:\.\d+ [+-]\d\d:\d\d)?\s+");
-    static readonly Regex Error = new(@"(?i)\b(?:error|err|fatal|exception|assertion failed|failed|crash|critical|fail)\b|\w+Exception\b|错误|崩溃|异常|失败|未加载");
+    static readonly Regex Error = new(@"(?i)\b(?:error|err|fatal|exception|assertion failed|failed|crash|critical|fail|NETWORK_DISCONNECT_CLIENT_NO_MAP)\b|\w+Exception\b|错误|崩溃|异常|失败|未加载");
     static readonly Regex Warn = new(@"(?i)\b(?:warn|wrn|warning|missing|invalid|unknown command|unable to)\b|警告|缺失|超时");
     public static LogEntry Create(Profile p, string channel, string line)
     {
         string text = p.Redact(line).Replace("\0", "");
         var time = When.Match(text);
         if (time.Success) text = text[time.Length..];
+        if (text.Contains("NETWORK_DISCONNECT_CLIENT_NO_MAP", StringComparison.OrdinalIgnoreCase))
+            text = "客户端缺少地图，请核对客户端 maps 目录中的 VPK。 · " + text;
         if (text.Length > 8192) text = text[..8192] + "…";
         return new(time.Success ? time.Groups[1].Value : DateTime.Now.ToString("HH:mm:ss"), channel, text,
             Error.IsMatch(text) ? 2 : Warn.IsMatch(text) ? 1 : 0);

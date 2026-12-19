@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationIcon>Assets\ZePanel.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Product>ZePanel</Product>
     <Description>CS2 · 僵尸逃跑服务器管理</Description>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -19,6 +19,8 @@
     <Resource Include="Assets\ZePanel.ico;Assets\ZePanel.png;Assets\lucide.ttf" />
     <Content Include="Assets\glyphs.json" CopyToOutputDirectory="PreserveNewest" TargetPath="Assets\glyphs.json" />
     <None Update="Start-Solo.ps1" CopyToOutputDirectory="PreserveNewest" TargetPath="tools\Start-Solo.ps1" />
+    <Compile Remove="SoloFiles.cs" />
+    <None Include="SoloFiles.cs" CopyToOutputDirectory="PreserveNewest" TargetPath="tools\SoloFiles.cs" />
     <None Update="Launch.ps1" CopyToOutputDirectory="PreserveNewest" TargetPath="tools\Launch.ps1" />
     <None Update="Assets\Lucide-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" TargetPath="tools\Lucide-LICENSE.txt" />
   </ItemGroup>

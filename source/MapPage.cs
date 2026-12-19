@@ -49,7 +49,7 @@ internal sealed class MapPage : Page, IRefreshable
             if (e.OriginalSource is DependencyObject x && ItemsControl.ContainerFromElement(table, x) is DataGridRow && run.IsEnabled) await Start();
         };
         Ui.Row(root, Ui.Card(table, new Thickness(0)), 1);
-        Ui.Row(root, Ui.Hint("仅本机  ·  127.0.0.1  ·  1 人  ·  不上传工坊。启动后到概览复制连接命令，在 CS2 客户端控制台执行。"), 2);
+        Ui.Row(root, Ui.Hint("仅本机  ·  1 人  ·  不上传工坊。启动时为客户端和专服准备临时资源，停服后恢复。\n请先退出普通 CS2，单人启动后在概览点击「启动测图客户端」。"), 2);
         Content = root;
     }
     void Filter()

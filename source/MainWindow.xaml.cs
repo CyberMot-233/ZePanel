@@ -112,9 +112,10 @@ public partial class MainWindow : Window
     {
         if (Server == null) throw new IOException("请先在工具设置中选择服务器目录。");
         if (Busy) throw new IOException("服务器正在启动或恢复文件，请稍候。");
-        using var launcher = Runtime.Start(Server, Prefs, local);
+        var profile = Server;
+        using var launcher = Runtime.Start(profile, Prefs, local);
         Busy = true;
-        Toast(local == null ? "正在启动专服…" : $"正在启动本地测图：{local.Name}");
+        Toast(local == null ? "正在启动专服…" : $"正在准备客户端和专服资源：{local.Name}");
         try
         {
             // Check the wrapper, not just Process.Start: staging can fail before cs2.exe exists.
@@ -124,7 +125,7 @@ public partial class MainWindow : Window
                 RefreshState();
             }
             if (launcher.HasExited && launcher.ExitCode != 0)
-                throw new IOException($"启动脚本退出（{launcher.ExitCode}），请查看实时日志。");
+                throw new IOException(Runtime.LaunchError(profile, $"启动脚本退出（{launcher.ExitCode}），请查看实时日志。"));
             if (Current != null) Toast("已启动服务器进程，正在加载地图。");
         }
         finally { RefreshState(); }

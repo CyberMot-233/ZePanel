@@ -41,6 +41,7 @@ server-settings*.json*
 last-run.json
 run.json
 zepanel-*.lock
+zepanel-solo.links
 *.cfg
 *.env
 .env.*

@@ -14,14 +14,15 @@ internal sealed record Session(int Pid, DateTime Started, string Map, string Pro
 
 internal static class Runtime
 {
-    public static Process? Find(Profile p)
+    public static Process? Find(Profile p) => Find(p.Exe);
+    public static Process? Find(string exe)
     {
         Process? found = null;
-        foreach (var proc in Process.GetProcessesByName("cs2"))
+        foreach (var proc in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)))
         {
             try
             {
-                if (found == null && !proc.HasExited && string.Equals(proc.MainModule?.FileName, p.Exe, StringComparison.OrdinalIgnoreCase))
+                if (found == null && !proc.HasExited && string.Equals(proc.MainModule?.FileName, exe, StringComparison.OrdinalIgnoreCase))
                     found = proc;
             }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
@@ -46,10 +47,25 @@ internal static class Runtime
     }
     public static bool Launching(Profile p)
     {
-        var path = Path.Combine(p.Home, "zepanel-launch.lock");
-        if (!File.Exists(path)) return false;
-        try { using var f = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); return false; }
-        catch (IOException) { return true; }
+        foreach (var name in new[] { "zepanel-launch.lock", "zepanel-solo.lock" })
+        {
+            var path = Path.Combine(p.Home, name);
+            if (!File.Exists(path)) continue;
+            try { using var f = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); }
+            catch (IOException) { return true; }
+        }
+        return false;
+    }
+    public static string LaunchError(Profile p, string fallback)
+    {
+        var line = new Tail().Read(p.LaunchLog).LastOrDefault(s => s.Contains("Error: ", StringComparison.Ordinal));
+        if (line == null) return fallback;
+        var reason = p.Redact(line[(line.IndexOf("Error: ", StringComparison.Ordinal) + 7)..]);
+        if (reason.Contains("Different file already exists", StringComparison.Ordinal))
+            return "存在同名不同内容的文件，未覆盖。请先备份并移走冲突文件：" + reason.Split("not overwritten: ")[^1].TrimEnd('"');
+        if (reason.Contains("pending:", StringComparison.Ordinal))
+            return "部分文件仍被占用。退出 CS2 后重新单人启动以恢复：" + reason;
+        return reason;
     }
     public static Process Start(Profile profile, Preferences prefs, LocalMap? solo = null)
     {
@@ -82,7 +98,12 @@ internal static class Runtime
             foreach (var arg in new[] { "-CompiledRoot", compiled, "-Project", solo.Project, "-Map", solo.Name })
                 psi.ArgumentList.Add(arg);
         }
-        else Profile.Validate(p.Values);
+        else
+        {
+            if (File.Exists(Path.Combine(p.Home, SoloClient.Journal)))
+                throw new IOException("上次测图的临时文件尚未恢复。请先退出 CS2，重新单人启动或按 README 执行恢复。");
+            Profile.Validate(p.Values);
+        }
         return Process.Start(psi) ?? throw new IOException("启动失败。");
     }
     public static async Task Stop(Profile p, Session run)
@@ -99,6 +120,8 @@ internal static class Runtime
         {
             await process.WaitForExitAsync(timeout.Token);
             while (Launching(p)) await Task.Delay(200, timeout.Token);
+            if (run.Solo && File.Exists(Path.Combine(p.Home, SoloClient.Journal)))
+                throw new IOException(LaunchError(p, "专服已退出，但测图文件尚未恢复，请查看实时日志。"));
         }
         catch (OperationCanceledException) { throw new IOException("仍在退出或恢复文件，请查看日志。未强制结束进程。"); }
     }

@@ -159,6 +159,35 @@ static class Program
         Check(maps.Count == 7 && maps.Count(x => x.Ready) == 2 && maps.All(x => !x.Stale), "Hammer pairing and skybox exclusion");
         Check(!maps.Single(x => x.Name == "ze_bridge").Ready, "invalid VPK blocked");
         var logFile = Write(@"ZePractice\zepanel-launch.log", "");
+        var session = new Session(1, DateTime.Now, "ze_lighthouse", "coast", "127.0.0.1", 27069, 1, logFile, "", "");
+        var client = Under(@"Steam Library\game");
+        var compiled = Directory.CreateDirectory(Path.Combine(client, "csgo_addons")).FullName;
+        Write(@"Steam Library\game\bin\win64\cs2.exe", "");
+        var tag = "zepanel_" + Guid.NewGuid().ToString("N");
+        var journal = Write(@"ZePractice\zepanel-solo.links", $"{tag}\t{session.Map}\t{session.Project}\t{client}\t{server.Game}\n");
+        Write(@"game\csgo\maps\ze_lighthouse.vpk", "sample");
+        Check(!SoloClient.Ready(server, session, compiled), "server-only VPK is not ready");
+        Write(@"Steam Library\game\csgo\maps\ze_lighthouse.vpk", "sample");
+        Check(SoloClient.Ready(server, session, compiled), "matching client and server session");
+        Check(!SoloClient.Ready(server, session with { Project = "other" }, compiled), "unrelated project cannot reuse session");
+        Check(!SoloClient.Ready(server, session with { Address = "0.0.0.0" }, compiled), "solo client requires explicit loopback");
+        File.Delete(journal);
+        Check(!SoloClient.Ready(server, session, compiled), "stale VPK without deployment journal");
+        var steam = Under(@"Steam Library\steam.exe");
+        var launch = SoloClient.LaunchInfo(steam, session);
+        Check(!launch.UseShellExecute && launch.FileName == steam &&
+            launch.ArgumentList.SequenceEqual(new[] { "-applaunch", "730", "-insecure", "+connect", "127.0.0.1:27069" }),
+            "one-shot Steam launch with configured loopback port");
+        Throws<IOException>(() => SoloClient.LaunchInfo(steam, session with { Project = "" }), "ordinary server never launches solo client");
+        Throws<IOException>(() => SoloClient.LaunchInfo(steam, session with { Address = "192.0.2.1" }), "reject remote address");
+        Throws<IOException>(() => SoloClient.LaunchInfo(steam, session with { Port = 65536 }), "reject bad solo port");
+        Check(LogEntry.Create(server, "控制台", "Disconnect client: NETWORK_DISCONNECT_CLIENT_NO_MAP").Severity == 2 &&
+            LogEntry.Create(server, "控制台", "NETWORK_DISCONNECT_DISCONNECT_BY_USER").Severity == 0, "missing map, not ordinary disconnect, is an error");
+        File.WriteAllText(logFile, "12/19 11:00:00 Error: Different file already exists; not overwritten: maps\\ze_lighthouse.vpk\n");
+        Check(Runtime.LaunchError(server, "").Contains("未覆盖") && Runtime.LaunchError(server, "").Contains("ze_lighthouse.vpk"),
+            "startup error identifies conflicting map");
+        File.WriteAllText(logFile, "12/19 11:00:00 Error: " + fixturePassword + "\n");
+        Check(Runtime.LaunchError(server, "") == "***", "redact launcher details");
         var tail = new Tail();
         var utf8 = Encoding.UTF8.GetBytes("测图\n");
         File.WriteAllBytes(logFile, utf8[..2]);
@@ -182,6 +211,9 @@ static class Program
             Check(window.Pages[key].ActualHeight > 100 && window.Pages[key].ActualWidth > 500, "WPF layout: " + key);
             if (screenshots != null && key is "overview" or "settings" or "maps") Render(window, screenshots, key);
         }
+        var soloButton = Descendants<Button>(window.Pages["overview"]).Single(b => b.Content is StackPanel s &&
+            s.Children.OfType<TextBlock>().Any(t => t.Text == "启动测图客户端"));
+        Check(soloButton.Visibility == Visibility.Collapsed && !soloButton.IsEnabled, "no solo client action when stopped");
         var page = (LogPage)window.Pages["logs"];
         var list = Descendants<ListBox>(page).Single();
         var view = list.ItemsSource;
